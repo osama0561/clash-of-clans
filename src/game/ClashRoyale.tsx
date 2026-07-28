@@ -1,26 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ARENA_W, ARENA_H, RIVER_Y, RIVER_HALF, BRIDGES,
-  CARDS, MATCH_TIME, OVERTIME, ELIXIR_MAX, unitRadius,
+  ARENA_W, ARENA_H,
+  CARDS, MATCH_TIME, OVERTIME, ELIXIR_MAX,
   createWorld, update, deployCard, towerCrowns,
   World, Difficulty, Status,
 } from './engine';
 import { createBot, updateBot } from './ai';
+import {
+  drawArena, drawDeployZone, drawRiver, drawTower, drawUnit, drawBlast,
+} from './sprites';
 
 type Screen = 'menu' | 'playing' | 'over';
-
-const COL = {
-  bg: '#1f6f3a',
-  bgAlt: '#2a844a',
-  river: '#2f80d6',
-  bridge: '#a9743b',
-  player: '#2e78ff',
-  playerDark: '#1b4fd0',
-  enemy: '#ff4d4d',
-  enemyDark: '#c81e1e',
-  king: '#f2c14e',
-  hpBack: 'rgba(0,0,0,0.45)',
-};
 
 const DIFF_INFO: Record<Difficulty, { label: string; blurb: string; emoji: string }> = {
   easy: { label: 'Easy', blurb: 'Hoards elixir, plays slow and random.', emoji: '🙂' },
@@ -67,7 +57,7 @@ export default function ClashRoyale() {
       const world = worldRef.current;
       update(world, dt);
       updateBot(world, botRef.current, diffRef.current, dt);
-      draw(canvasRef.current, world, selectedRef.current);
+      draw(canvasRef.current, world, selectedRef.current, t);
 
       // Throttle React UI refresh to ~20fps; canvas is drawn every frame.
       uiThrottle.current += dt;
@@ -119,14 +109,14 @@ export default function ClashRoyale() {
       <div style={S.frame}>
         {/* Top HUD */}
         <div style={S.hud}>
-          <Crowns n={crowns.enemy} color={COL.enemy} />
+          <Crowns n={crowns.enemy} color="#ff5b5b" />
           <div style={S.timerBox}>
             <div style={S.timer}>{fmtTime(remaining)}</div>
             {(world.overtime || world.time > MATCH_TIME - 60) && (
               <div style={S.double}>{world.overtime ? 'SUDDEN DEATH' : '2× ELIXIR'}</div>
             )}
           </div>
-          <Crowns n={crowns.player} color={COL.player} />
+          <Crowns n={crowns.player} color="#3da5ff" />
         </div>
 
         {/* Arena */}
@@ -254,7 +244,12 @@ function ResultOverlay({
 }
 
 // ─── Canvas drawing ───────────────────────────────────────────────────────────
-function draw(canvas: HTMLCanvasElement | null, world: World, selected: number | null) {
+function draw(
+  canvas: HTMLCanvasElement | null,
+  world: World,
+  selected: number | null,
+  now: number,
+) {
   if (!canvas) return;
   const dpr = Math.min(window.devicePixelRatio || 1, 2);
   const cssW = canvas.clientWidth || ARENA_W;
@@ -269,85 +264,18 @@ function draw(canvas: HTMLCanvasElement | null, world: World, selected: number |
   ctx.save();
   ctx.scale(sx, sy);
 
-  // Field stripes
-  for (let i = 0; i < 20; i++) {
-    ctx.fillStyle = i % 2 === 0 ? COL.bg : COL.bgAlt;
-    ctx.fillRect(0, (i * ARENA_H) / 20, ARENA_W, ARENA_H / 20);
-  }
+  drawArena(ctx);
+  if (selected !== null) drawDeployZone(ctx, world, now);
+  drawRiver(ctx, now);
 
-  // Deploy zone highlight when a card is selected
-  if (selected !== null) {
-    ctx.fillStyle = 'rgba(46,120,255,0.10)';
-    ctx.fillRect(0, RIVER_Y + RIVER_HALF, ARENA_W, ARENA_H - (RIVER_Y + RIVER_HALF));
-    // unlocked forward lanes
-    const enemyLeft = world.towers.some((t) => t.side === 'enemy' && t.lane === 'left');
-    const enemyRight = world.towers.some((t) => t.side === 'enemy' && t.lane === 'right');
-    if (!enemyLeft) ctx.fillRect(0, 0, ARENA_W / 2, RIVER_Y - RIVER_HALF);
-    if (!enemyRight) ctx.fillRect(ARENA_W / 2, 0, ARENA_W / 2, RIVER_Y - RIVER_HALF);
-  }
+  for (const t of world.towers) drawTower(ctx, t);
 
-  // River + bridges
-  ctx.fillStyle = COL.river;
-  ctx.fillRect(0, RIVER_Y - RIVER_HALF, ARENA_W, RIVER_HALF * 2);
-  ctx.fillStyle = COL.bridge;
-  for (const bx of BRIDGES) {
-    ctx.fillRect(bx - 18, RIVER_Y - RIVER_HALF, 36, RIVER_HALF * 2);
-  }
+  // Draw troops back-to-front so nearer ones overlap correctly.
+  for (const u of [...world.units].sort((a, b) => a.y - b.y)) drawUnit(ctx, u, now);
 
-  // Towers
-  for (const t of world.towers) {
-    const size = t.kind === 'king' ? 40 : 32;
-    const base = t.side === 'player' ? COL.player : COL.enemy;
-    const dark = t.side === 'player' ? COL.playerDark : COL.enemyDark;
-    ctx.fillStyle = dark;
-    ctx.fillRect(t.x - size / 2 - 2, t.y - size / 2 - 2, size + 4, size + 4);
-    ctx.fillStyle = t.kind === 'king' ? COL.king : base;
-    ctx.fillRect(t.x - size / 2, t.y - size / 2, size, size);
-    if (t.kind === 'king' && !t.active) {
-      ctx.fillStyle = 'rgba(0,0,0,0.30)';
-      ctx.fillRect(t.x - size / 2, t.y - size / 2, size, size);
-    }
-    drawHp(ctx, t.x, t.y - size / 2 - 6, size, t.hp / t.maxHp, base);
-  }
-
-  // Units
-  for (const u of world.units) {
-    const card = CARDS[u.card];
-    const r = unitRadius(card);
-    const base = u.side === 'player' ? COL.player : COL.enemy;
-    const dark = u.side === 'player' ? COL.playerDark : COL.enemyDark;
-    ctx.beginPath();
-    ctx.arc(u.x, u.y, r, 0, Math.PI * 2);
-    ctx.fillStyle = base;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = dark;
-    ctx.stroke();
-    ctx.font = `${r + 3}px serif`;
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(card.icon, u.x, u.y + 1);
-    drawHp(ctx, u.x, u.y - r - 5, r * 2 + 4, u.hp / u.maxHp, base);
-  }
-
-  // Spell blasts
-  for (const b of world.blasts) {
-    ctx.beginPath();
-    ctx.arc(b.x, b.y, b.r * (1 + (0.35 - b.life)), 0, Math.PI * 2);
-    ctx.fillStyle = `rgba(255,140,0,${Math.max(0, b.life)})`;
-    ctx.fill();
-  }
+  for (const b of world.blasts) drawBlast(ctx, b);
 
   ctx.restore();
-}
-
-function drawHp(ctx: CanvasRenderingContext2D, cx: number, cy: number, w: number, frac: number, color: string) {
-  if (frac >= 1) return;
-  const bw = Math.max(w, 14);
-  ctx.fillStyle = COL.hpBack;
-  ctx.fillRect(cx - bw / 2, cy, bw, 3);
-  ctx.fillStyle = color;
-  ctx.fillRect(cx - bw / 2, cy, bw * Math.max(0, frac), 3);
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
