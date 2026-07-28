@@ -109,14 +109,20 @@ function chooseSmart(
 ): { id: string; slot: number; card: typeof CARDS[string] } | null {
   // Under pressure, prefer a defensive answer; otherwise build a push.
   const underPressure = threats.some((u) => CARDS[u.card]?.hp && CARDS[u.card].hp! > 300);
+  const airThreat = threats.some((u) => CARDS[u.card]?.flying);
   const has = (id: string) => affordable.find((c) => c.id === id);
 
+  // Air needs an air-targeting answer.
+  if (airThreat) {
+    const air = has('musketeer') ?? has('archers') ?? has('minions') ?? has('fireball');
+    if (air) return air;
+  }
   if (threats.length >= 2 && has('fireball')) return has('fireball')!;
   if (underPressure) {
-    // Answer a big tank with ranged DPS or a swarm.
-    return has('musketeer') ?? has('goblins') ?? has('archers') ?? null;
+    // Answer a big tank with ranged DPS or a splash unit.
+    return has('musketeer') ?? has('valkyrie') ?? has('archers') ?? has('knight') ?? null;
   }
   // No immediate threat: start a push with the tank if we're rich.
   if (world.enemyElixir >= 8 && has('giant')) return has('giant')!;
-  return has('knight') ?? has('musketeer') ?? null;
+  return has('knight') ?? has('hogrider') ?? has('musketeer') ?? null;
 }

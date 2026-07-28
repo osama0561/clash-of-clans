@@ -38,40 +38,58 @@ export interface CardDef {
   radius?: number;
   count?: number; // how many units spawn
   targetsBuildingsOnly?: boolean;
-  // spell stats
+  flying?: boolean; // ignores the river, only hit by air-targeting attacks
+  airTarget?: boolean; // can attack flying units
+  // area damage: for spells (target point) and for splash troops (on each hit)
   splashRadius?: number;
 }
 
 export const CARDS: Record<string, CardDef> = {
   knight: {
     id: 'knight', name: 'Knight', icon: '🛡️', cost: 3, kind: 'troop',
-    hp: 660, damage: 79, attackSpeed: 1.1, range: 6, speed: 46, radius: 10, count: 1,
+    hp: 690, damage: 79, attackSpeed: 1.1, range: 6, speed: 46, radius: 12, count: 1,
   },
   archers: {
     id: 'archers', name: 'Archers', icon: '🏹', cost: 3, kind: 'troop',
-    hp: 125, damage: 42, attackSpeed: 1.0, range: 95, speed: 46, radius: 8, count: 2,
+    hp: 125, damage: 42, attackSpeed: 1.0, range: 100, speed: 46, radius: 9, count: 2,
+    airTarget: true,
   },
-  goblins: {
-    id: 'goblins', name: 'Goblins', icon: '👺', cost: 2, kind: 'troop',
-    hp: 80, damage: 50, attackSpeed: 0.9, range: 6, speed: 74, radius: 7, count: 3,
+  minions: {
+    id: 'minions', name: 'Minions', icon: '🦇', cost: 3, kind: 'troop',
+    hp: 100, damage: 44, attackSpeed: 1.0, range: 40, speed: 68, radius: 9, count: 3,
+    flying: true, airTarget: true,
+  },
+  valkyrie: {
+    id: 'valkyrie', name: 'Valkyrie', icon: '🪓', cost: 4, kind: 'troop',
+    hp: 940, damage: 122, attackSpeed: 1.5, range: 8, speed: 44, radius: 13, count: 1,
+    splashRadius: 28,
   },
   giant: {
     id: 'giant', name: 'Giant', icon: '🗿', cost: 5, kind: 'troop',
-    hp: 2200, damage: 126, attackSpeed: 1.5, range: 6, speed: 30, radius: 14, count: 1,
+    hp: 2200, damage: 126, attackSpeed: 1.5, range: 6, speed: 30, radius: 16, count: 1,
     targetsBuildingsOnly: true,
   },
   musketeer: {
     id: 'musketeer', name: 'Musketeer', icon: '🔫', cost: 4, kind: 'troop',
-    hp: 360, damage: 103, attackSpeed: 1.0, range: 105, speed: 42, radius: 9, count: 1,
+    hp: 360, damage: 103, attackSpeed: 1.0, range: 110, speed: 42, radius: 11, count: 1,
+    airTarget: true,
+  },
+  hogrider: {
+    id: 'hogrider', name: 'Hog Rider', icon: '🐗', cost: 4, kind: 'troop',
+    hp: 800, damage: 120, attackSpeed: 1.6, range: 8, speed: 82, radius: 13, count: 1,
+    targetsBuildingsOnly: true,
   },
   fireball: {
     id: 'fireball', name: 'Fireball', icon: '🔥', cost: 4, kind: 'spell',
-    damage: 340, splashRadius: 42,
+    damage: 340, splashRadius: 44, airTarget: true,
   },
 };
 
-// Both players share the same 6-card deck; the hand cycles 4-at-a-time.
-export const DECK = ['knight', 'archers', 'goblins', 'giant', 'musketeer', 'fireball'];
+// Both players share the same 8-card deck; the hand shows 4 and cycles like the
+// real game (play one → it goes to the back, the next card slides in).
+export const DECK = [
+  'knight', 'archers', 'minions', 'valkyrie', 'giant', 'musketeer', 'hogrider', 'fireball',
+];
 
 // ─── Live entities ──────────────────────────────────────────────────────────
 export interface Unit {
@@ -84,6 +102,7 @@ export interface Unit {
   maxHp: number;
   cooldown: number; // time until next attack
   targetsBuildingsOnly: boolean;
+  flying: boolean;
 }
 
 export interface Tower {
@@ -251,6 +270,7 @@ function spawnTroop(world: World, side: Side, card: CardDef, x: number, y: numbe
       maxHp: card.hp!,
       cooldown: 0,
       targetsBuildingsOnly: !!card.targetsBuildingsOnly,
+      flying: !!card.flying,
     });
   }
 }
@@ -259,9 +279,9 @@ function resolveSpell(world: World, side: Side, card: CardDef, x: number, y: num
   const r = card.splashRadius!;
   const foe: Side = side === 'player' ? 'enemy' : 'player';
   world.units.forEach((u) => {
-    if (u.side === foe && dist(u.x, u.y, x, y) <= r + (CARDS[u.card].radius ?? 8)) {
-      u.hp -= card.damage!;
-    }
+    if (u.side !== foe) return;
+    if (u.flying && !card.airTarget) return;
+    if (dist(u.x, u.y, x, y) <= r + (CARDS[u.card].radius ?? 8)) u.hp -= card.damage!;
   });
   world.towers.forEach((t) => {
     if (t.side === foe && dist(t.x, t.y, x, y) <= r + 16) {
@@ -322,6 +342,7 @@ interface Target {
 
 function enemyTargets(world: World, u: Unit): Target[] {
   const foe: Side = u.side === 'player' ? 'enemy' : 'player';
+  const card = CARDS[u.card];
   const towers: Target[] = world.towers
     .filter((t) => t.side === foe)
     .map((t) => ({
@@ -331,13 +352,27 @@ function enemyTargets(world: World, u: Unit): Target[] {
     }));
   if (u.targetsBuildingsOnly) return towers;
   const units: Target[] = world.units
-    .filter((o) => o.side === foe)
+    .filter((o) => o.side === foe && !(o.flying && !card.airTarget)) // can't hit air
     .map((o) => ({
       x: o.x, y: o.y, radius: CARDS[o.card].radius ?? 8,
       hurt: (d: number) => (o.hp -= d),
       alive: () => o.hp > 0,
     }));
   return [...units, ...towers];
+}
+
+/** Area damage around a point — used by splash troops on each hit. */
+function applyAreaDamage(
+  world: World, attacker: Side, x: number, y: number, radius: number, dmg: number, air: boolean,
+): void {
+  const foe: Side = attacker === 'player' ? 'enemy' : 'player';
+  world.units.forEach((o) => {
+    if (o.side !== foe || (o.flying && !air)) return;
+    if (dist(o.x, o.y, x, y) <= radius + (CARDS[o.card].radius ?? 8)) o.hp -= dmg;
+  });
+  world.towers.forEach((t) => {
+    if (t.side === foe && dist(t.x, t.y, x, y) <= radius + PRINCESS.radius) damageTower(t, dmg);
+  });
 }
 
 const AGGRO = 92; // how far a unit will notice enemy troops
@@ -371,7 +406,11 @@ function stepUnit(world: World, u: Unit, dt: number): void {
     // In range — attack on cadence.
     u.cooldown -= dt;
     if (u.cooldown <= 0) {
-      best.hurt(card.damage!);
+      if (card.splashRadius) {
+        applyAreaDamage(world, u.side, best.x, best.y, card.splashRadius, card.damage!, !!card.airTarget);
+      } else {
+        best.hurt(card.damage!);
+      }
       u.cooldown = card.attackSpeed!;
     }
   } else {
@@ -380,8 +419,8 @@ function stepUnit(world: World, u: Unit, dt: number): void {
 }
 
 function moveToward(u: Unit, tx: number, ty: number, step: number): void {
-  // Route across the river via the nearest bridge when target is on the far side.
-  const crossing = Math.sign(u.y - RIVER_Y) !== Math.sign(ty - RIVER_Y);
+  // Flying units fly straight over the river; ground units cross at a bridge.
+  const crossing = !u.flying && Math.sign(u.y - RIVER_Y) !== Math.sign(ty - RIVER_Y);
   let gx = tx;
   let gy = ty;
   if (crossing && Math.abs(u.y - RIVER_Y) > RIVER_HALF) {

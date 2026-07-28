@@ -125,12 +125,18 @@ export default function ClashRoyale() {
             ref={canvasRef}
             onPointerDown={onArenaPointer}
             style={{
-              width: '100%',
+              height: '100%',
+              width: 'auto',
+              maxWidth: '100%',
+              maxHeight: '100%',
               display: 'block',
+              margin: '0 auto',
               aspectRatio: `${ARENA_W} / ${ARENA_H}`,
               cursor: selected !== null ? 'crosshair' : 'default',
               touchAction: 'none',
-              borderRadius: 10,
+              borderRadius: 12,
+              boxShadow: '0 8px 30px rgba(0,0,0,0.5)',
+              border: '2px solid rgba(255,255,255,0.08)',
             }}
           />
           {screen === 'over' && (
@@ -180,7 +186,7 @@ export default function ClashRoyale() {
 function Menu({ onStart }: { onStart: (d: Difficulty) => void }) {
   return (
     <div style={S.root}>
-      <div style={{ ...S.frame, textAlign: 'center' }}>
+      <div style={{ ...S.frame, textAlign: 'center', justifyContent: 'center' }}>
         <h1 style={S.title}>⚔️ Mini Royale</h1>
         <p style={S.subtitle}>Deploy troops, destroy towers, take the crown.</p>
         <div style={S.diffList}>
@@ -288,26 +294,29 @@ function fmtTime(s: number): string {
 // ─── Inline styles (self-contained; no dependency on the landing theme) ───────
 const S: Record<string, React.CSSProperties> = {
   root: {
-    minHeight: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center',
+    height: '100dvh', minHeight: '100dvh', display: 'flex', alignItems: 'stretch', justifyContent: 'center',
     background: 'radial-gradient(circle at 50% 0%, #10233d, #06101f 70%)',
-    padding: 12, boxSizing: 'border-box', fontFamily: 'system-ui, sans-serif', color: '#eaf1ff',
-    direction: 'ltr',
+    padding: '8px 10px', boxSizing: 'border-box', fontFamily: 'system-ui, sans-serif', color: '#eaf1ff',
+    direction: 'ltr', overflow: 'hidden',
   },
-  frame: { width: '100%', maxWidth: 430, display: 'flex', flexDirection: 'column', gap: 8 },
+  frame: {
+    width: '100%', maxWidth: 440, height: '100%', margin: '0 auto',
+    display: 'flex', flexDirection: 'column', gap: 6, minHeight: 0,
+  },
   hud: {
     display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-    padding: '4px 8px',
+    padding: '2px 6px', flex: '0 0 auto',
   },
   timerBox: { textAlign: 'center' },
   timer: { fontSize: 22, fontWeight: 700, fontVariantNumeric: 'tabular-nums' },
   double: { fontSize: 10, fontWeight: 700, color: '#ff8adf', letterSpacing: 1 },
   arenaWrap: {
-    position: 'relative', borderRadius: 12, overflow: 'hidden',
-    boxShadow: '0 8px 30px rgba(0,0,0,0.5)', border: '2px solid rgba(255,255,255,0.08)',
+    position: 'relative', flex: '1 1 auto', minHeight: 0,
+    display: 'flex', alignItems: 'center', justifyContent: 'center',
   },
   elixirOuter: {
     position: 'relative', height: 22, background: '#2a1140', borderRadius: 11,
-    overflow: 'hidden', border: '1px solid rgba(255,255,255,0.1)',
+    overflow: 'hidden', border: '1px solid rgba(255,255,255,0.1)', flex: '0 0 auto',
   },
   elixirFill: {
     position: 'absolute', left: 0, top: 0, bottom: 0,
@@ -319,10 +328,10 @@ const S: Record<string, React.CSSProperties> = {
     position: 'absolute', right: 8, top: 0, bottom: 0, display: 'flex', alignItems: 'center',
     fontSize: 12, fontWeight: 700, textShadow: '0 1px 2px rgba(0,0,0,0.6)',
   },
-  hand: { display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6 },
+  hand: { display: 'grid', gridTemplateColumns: 'repeat(4,1fr)', gap: 6, flex: '0 0 auto' },
   card: {
     display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2,
-    padding: '8px 2px 6px', borderRadius: 10,
+    padding: '9px 2px 7px', borderRadius: 10,
     borderWidth: 2, borderStyle: 'solid', borderColor: 'rgba(255,255,255,0.12)',
     background: 'linear-gradient(180deg,#1c3a63,#132844)', color: '#eaf1ff',
     position: 'relative',
@@ -335,7 +344,7 @@ const S: Record<string, React.CSSProperties> = {
     borderRadius: '50%', width: 18, height: 18, fontSize: 11, fontWeight: 700,
     display: 'flex', alignItems: 'center', justifyContent: 'center', border: '1px solid #fff',
   },
-  next: { fontSize: 12, opacity: 0.7, textAlign: 'center' },
+  next: { fontSize: 12, opacity: 0.7, textAlign: 'center', flex: '0 0 auto' },
   overlay: {
     position: 'absolute', inset: 0, background: 'rgba(4,10,20,0.82)',
     display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 18,

@@ -45,7 +45,7 @@ describe('combat', () => {
       w.units.push({
         id: w.nextId++, side: 'player', card: 'knight',
         x: tower.x + (i - 3) * 6, y: tower.y + 30,
-        hp: 660, maxHp: 660, cooldown: 0, targetsBuildingsOnly: false,
+        hp: 660, maxHp: 660, cooldown: 0, targetsBuildingsOnly: false, flying: false,
       });
     }
     const startHp = tower.hp;
